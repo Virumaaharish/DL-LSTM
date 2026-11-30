@@ -4,54 +4,64 @@
 To develop an LSTM-based model for recognizing the named entities in the text.
 
 ## Problem Statement and Dataset
-Named Entity Recognition (NER) is a sequence-tagging NLP task that identifies and classifies key entities in unstructured text—such as person names, organizations, locations, and dates—into predefined entity tags. In this experiment, a Bidirectional Long Short-Term Memory (BiLSTM) network is developed to capture both past and future word context in a sentence and predict the corresponding entity tag for each token.
 
-The model is trained on the annotated **NER Dataset (`ner_dataset.csv`)**, which contains sentence numbers, tokenized words, and BIO-style entity tags (such as `O`, `B-per`, `I-per`, `B-org`, `B-geo`, `B-tim`, etc.).
+Named Entity Recognition (NER) is a fundamental task in Natural Language Processing (NLP) that involves identifying and classifying entities such as person names, organizations, locations, dates, and other predefined categories from unstructured text data. Traditional rule-based and statistical approaches often struggle with handling contextual dependencies and sequential information in sentences.
+
+The objective of this project is to develop a Deep Learning-based Named Entity Recognition model using Long Short-Term Memory (LSTM) networks. The model should be capable of learning contextual relationships within sequences of words and accurately predicting entity labels for each token in a sentence.
+
+The system will take annotated text data as input, preprocess it into suitable numerical representations (such as word embeddings), and train an LSTM model to perform sequence labeling. The performance of the model will be evaluated based on metrics such as accuracy, precision, recall, and F1-score.
+
 
 ## DESIGN STEPS
-### STEP 1:
-Load the NER dataset (`ner_dataset.csv`), forward-fill missing sentence numbers, extract unique words and tags, add the `"ENDPAD"` token, and create `word2idx`, `tag2idx`, and `idx2tag` mappings.
+### STEP 1: 
 
-### STEP 2:
-Group words and tags into sentences using `SentenceGetter`, convert tokens and tags into integer index sequences, pad/truncate sequences to a fixed length (`max_len = 50`), and split the data into training (80%) and testing (20%) sets.
+Load data, create word/tag mappings, and group sentences.
 
-### STEP 3:
-Implement a custom PyTorch `NERDataset` class and wrap the training and testing splits in `DataLoader` objects with a batch size of 32.
+### STEP 2: 
 
-### STEP 4:
-Build the `BiLSTMTagger` neural network using an `Embedding` layer, `Dropout` layer, bidirectional `LSTM` layer, and a fully connected (`Linear`) classification layer, then configure `CrossEntropyLoss` and the `Adam` optimizer.
+Convert sentences to index sequences, pad to fixed length, and split into training/testing sets.
 
-### STEP 5:
-Train the BiLSTM model over multiple epochs (`epochs=3`), computing training and validation loss at each epoch, and evaluate token-level predictions on the test set.
+### STEP 3: 
 
-### STEP 6:
-Plot the training vs. validation loss curve across epochs and run inference on a sample test sentence to compare true and predicted entity tags.
+Define dataset and DataLoader for batching.
+
+### STEP 4: 
+
+Build a bidirectional LSTM model for sequence tagging.
+
+### STEP 5: 
+
+Train the model over multiple epochs, tracking loss.
+
+### STEP 6: 
+
+Evaluate model accuracy, plot loss curves, and visualize predictions on a sample.
+
+
 
 ## PROGRAM
 
 ### Name: Virumaa Harish M
 
-### Register Number:212223230246
+### Register Number: 212223230246
 
-```python
-import warnings
-import matplotlib.pyplot as plt
-import numpy as np
+```
 import pandas as pd
-from sklearn.metrics import classification_report
-from sklearn.model_selection import train_test_split
 import torch
 import torch.nn as nn
+import numpy as np
+import matplotlib.pyplot as plt
+from torch.utils.data import Dataset, DataLoader
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import classification_report
 from torch.nn.utils.rnn import pad_sequence
-from torch.utils.data import DataLoader, Dataset
-
+import warnings
 warnings.filterwarnings("ignore", category=DeprecationWarning)
-
+# Device configuration
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Using device: {device}")
-
-# Step 1: Load dataset and create word/tag mappings
-data = pd.read_csv("/content/ner_dataset.csv", encoding="latin1").ffill()
+# Load and prepare data
+data = pd.read_csv("E://Deep Learning//Exp-6.csv", encoding="latin1").ffill()
 words = list(data["Word"].unique())
 tags = list(data["Tag"].unique())
 
@@ -61,12 +71,11 @@ if "ENDPAD" not in words:
 word2idx = {w: i + 1 for i, w in enumerate(words)}
 tag2idx = {t: i for i, t in enumerate(tags)}
 idx2tag = {i: t for t, i in tag2idx.items()}
-
-print("Unique words in corpus:", data["Word"].nunique())
-print("Unique tags in corpus:", data["Tag"].nunique())
+data.head(50)
+print("Unique words in corpus:", data['Word'].nunique())
+print("Unique tags in corpus:", data['Tag'].nunique())
 print("Unique tags are:", tags)
-
-
+# Group words by sentences
 class SentenceGetter:
     def __init__(self, data):
         self.grouped = data.groupby("Sentence #", group_keys=False).apply(
@@ -74,38 +83,26 @@ class SentenceGetter:
         )
         self.sentences = list(self.grouped)
 
-
 getter = SentenceGetter(data)
 sentences = getter.sentences
-
-# Step 2: Convert sentences to index sequences, pad, and split
+sentences[35]
+# Encode sentences
 X = [[word2idx[w] for w, t in s] for s in sentences]
 y = [[tag2idx[t] for w, t in s] for s in sentences]
-
+word2idx
 plt.hist([len(s) for s in sentences], bins=50)
 plt.show()
-
+# Pad sequences
 max_len = 50
-X_pad = pad_sequence(
-    [torch.tensor(seq) for seq in X],
-    batch_first=True,
-    padding_value=word2idx["ENDPAD"],
-)
-y_pad = pad_sequence(
-    [torch.tensor(seq) for seq in y],
-    batch_first=True,
-    padding_value=tag2idx["O"],
-)
-
+X_pad = pad_sequence([torch.tensor(seq) for seq in X], batch_first=True, padding_value=word2idx["ENDPAD"])
+y_pad = pad_sequence([torch.tensor(seq) for seq in y], batch_first=True, padding_value=tag2idx["O"])
 X_pad = X_pad[:, :max_len]
 y_pad = y_pad[:, :max_len]
-
-X_train, X_test, y_train, y_test = train_test_split(
-    X_pad, y_pad, test_size=0.2, random_state=1
-)
-
-
-# Step 3: Define Dataset and DataLoaders
+X_pad[0]
+y_pad[0]
+# Train/test split
+X_train, X_test, y_train, y_test = train_test_split(X_pad, y_pad, test_size=0.2, random_state=1)
+# Dataset class
 class NERDataset(Dataset):
     def __init__(self, X, y):
         self.X = X
@@ -117,118 +114,91 @@ class NERDataset(Dataset):
     def __getitem__(self, idx):
         return {
             "input_ids": self.X[idx],
-            "labels": self.y[idx],
+            "labels": self.y[idx]
         }
 
-
 train_loader = DataLoader(NERDataset(X_train, y_train), batch_size=32, shuffle=True)
-test_loader = DataLoader(NERDataset(X_test, y_test), batch_size=32, shuffle=False)
+test_loader = DataLoader(NERDataset(X_test, y_test), batch_size=32)
 
-
-# Step 4: Build BiLSTM Model
+# Model definition
 class BiLSTMTagger(nn.Module):
-    def __init__(self, vocab_size, target_size, embedding_dim=50, hidden_dim=100):
+    def __init__(self, vocab_size, tagset_size, embedding_dim=100, hidden_dim=256):
         super(BiLSTMTagger, self).__init__()
-        self.embedding = nn.Embedding(vocab_size, embedding_dim)
-        self.dropout = nn.Dropout(0.1)
-        self.lstm = nn.LSTM(
-            embedding_dim, hidden_dim, batch_first=True, bidirectional=True
-        )
-        self.fc = nn.Linear(hidden_dim * 2, target_size)
+        self.hidden_dim = hidden_dim
+        self.embedding_dim = embedding_dim
+
+        self.word_embeddings = nn.Embedding(vocab_size, embedding_dim)
+
+        self.lstm = nn.LSTM(embedding_dim, hidden_dim, bidirectional=True, batch_first=True)
+
+        self.hidden2tag = nn.Linear(hidden_dim * 2, tagset_size)
 
     def forward(self, input_ids):
-        x = self.embedding(input_ids)
-        x = self.dropout(x)
-        x, _ = self.lstm(x)
-        return self.fc(x)
-
-
-model = BiLSTMTagger(len(word2idx) + 1, len(tag2idx)).to(device)
-loss_fn = nn.CrossEntropyLoss()
+        embeddings = self.word_embeddings(input_ids)
+        lstm_out, _ = self.lstm(embeddings)
+        tag_space = self.hidden2tag(lstm_out)
+        return tag_space
+model = BiLSTMTagger(len(words) + 1, len(tags)).to(device)
+loss_fn = nn.CrossEntropyLoss(ignore_index=tag2idx["O"])
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-
-
-# Step 5: Training and Evaluation Functions
+ning and Evaluation Functions
 def train_model(model, train_loader, test_loader, loss_fn, optimizer, epochs=3):
     train_losses, val_losses = [], []
-
     for epoch in range(epochs):
-        model.train()
-        total_loss = 0
+      model.train()
+      total_loss = 0
+      for batch in train_loader:
+        input_ids = batch["input_ids"].to(device)
+        labels = batch["labels"].to(device)
+        optimizer.zero_grad()
+        outputs = model(input_ids)
+        loss = loss_fn(outputs.view(-1, len(tag2idx)), labels.view(-1))
+        loss.backward()
+        optimizer.step()
+        total_loss += loss.item()
+      train_losses.append(total_loss)
 
-        for batch in train_loader:
-            input_ids = batch["input_ids"].to(device)
-            labels = batch["labels"].to(device)
-
-            optimizer.zero_grad()
-            outputs = model(input_ids)
-            loss = loss_fn(outputs.view(-1, len(tag2idx)), labels.view(-1))
-
-            loss.backward()
-            optimizer.step()
-
-            total_loss += loss.item()
-
-        train_losses.append(total_loss)
-
-        model.eval()
-        val_loss = 0
-
-        with torch.no_grad():
-            for batch in test_loader:
-                input_ids = batch["input_ids"].to(device)
-                labels = batch["labels"].to(device)
-
-                outputs = model(input_ids)
-                loss = loss_fn(outputs.view(-1, len(tag2idx)), labels.view(-1))
-
-                val_loss += loss.item()
-
-        val_losses.append(val_loss)
-        print(
-            f"Epoch {epoch + 1}: Train Loss = {total_loss:.4f}, Val Loss = {val_loss:.4f}"
-        )
+      model.eval()
+      val_loss = 0
+      with torch.no_grad():
+        for batch in test_loader:
+          input_ids = batch["input_ids"].to(device)
+          labels = batch['labels'].to(device)
+          outputs = model(input_ids)
+          loss = loss_fn(outputs.view(-1, len(tag2idx)), labels.view(-1))
+          val_loss += loss.item()
+      val_losses.append(val_loss)
+      print(f"Epoch {epoch+1}: Train Loss = {total_loss:.4f}, Val Loss = {val_loss:.4f}")
 
     return train_losses, val_losses
-
-
 def evaluate_model(model, test_loader, X_test, y_test):
     model.eval()
     true_tags, pred_tags = [], []
-
     with torch.no_grad():
         for batch in test_loader:
             input_ids = batch["input_ids"].to(device)
             labels = batch["labels"].to(device)
-
             outputs = model(input_ids)
             preds = torch.argmax(outputs, dim=-1)
-
             for i in range(len(labels)):
                 for j in range(len(labels[i])):
                     if labels[i][j] != tag2idx["O"]:
                         true_tags.append(idx2tag[labels[i][j].item()])
                         pred_tags.append(idx2tag[preds[i][j].item()])
 
-    print(classification_report(true_tags, pred_tags, zero_division=0))
-
-
-train_losses, val_losses = train_model(
-    model, train_loader, test_loader, loss_fn, optimizer, epochs=3
-)
+# Run training and evaluation
+train_losses, val_losses = train_model(model, train_loader, test_loader, loss_fn, optimizer, epochs=3)
 evaluate_model(model, test_loader, X_test, y_test)
-
-# Step 6: Plot Loss Curve and Sample Prediction
-print("Name: Virumaa Harish M")
-print("Register Number: [YOUR REGISTER NUMBER]\n")
-
-history_df = pd.DataFrame({"loss": train_losses, "Val_loss": val_losses})
-history_df.plot(title="Loss over Epochs")
-plt.xlabel("Epochs")
+# Plot loss
+print('Name: Virumaa Harish M')
+print('Register Number:212223230246 ')
+history_df = pd.DataFrame({"loss": train_losses, "val_loss": val_losses})
+history_df.plot(title="Loss Over Epochs")
+plt.xlabel("Epoch")
 plt.ylabel("Loss")
 plt.grid(True)
 plt.show()
-
+# Inference and prediction
 i = 125
 model.eval()
 sample = X_test[i].unsqueeze(0).to(device)
@@ -236,32 +206,30 @@ output = model(sample)
 preds = torch.argmax(output, dim=-1).squeeze().cpu().numpy()
 true = y_test[i].numpy()
 
-print("Name: Virumaa Harish M")
-print("Register Number: 212223230246n")
-
-print("{:<15} {:<10} {}".format("Word", "True", "Pred"))
-print("-" * 40)
-
+print('Name: Virumaa Harish M')
+print('Register Number:212223230246')
+print("{:<15} {:<10} {}\n{}".format("Word", "True", "Pred", "-" * 40))
 for w_id, true_tag, pred_tag in zip(X_test[i], y_test[i], preds):
     if w_id.item() != word2idx["ENDPAD"]:
         word = words[w_id.item() - 1]
         true_label = tags[true_tag.item()]
         pred_label = tags[pred_tag]
         print(f"{word:<15} {true_label:<10} {pred_label}")
+
+
+
 ```
 
 ### OUTPUT
 
 ## Loss Vs Epoch Plot
 
-Loss Vs Epoch Plot
-
-<img width="944" height="1125" alt="image" src="https://github.com/user-attachments/assets/b0428c6d-b80a-4514-a1f8-680f20626ccc" />
+<img width="720" height="561" alt="image" src="https://github.com/user-attachments/assets/6190149c-a633-4846-be10-f161dbb4d724" />
 
 
 ### Sample Text Prediction
-Sample Text Prediction
-<img width="1155" height="912" alt="image" src="https://github.com/user-attachments/assets/a495de5a-69ac-4591-9ddf-fc3ed9239729" />
+
+<img width="452" height="522" alt="image" src="https://github.com/user-attachments/assets/22a24120-925d-46e0-b99a-d67c60be21a9" />
 
 
 ## RESULT
